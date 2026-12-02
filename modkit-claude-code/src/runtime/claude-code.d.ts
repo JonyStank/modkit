@@ -49,6 +49,7 @@ declare module 'claude-code' {
         message: { type: 'user'; content: readonly { type: 'text'; text: string }[] }
       }): Promise<{ deny?: string }>
     }
+    readonly fs: { read(path: string): Promise<string> }
     readonly process: {
       run(
         argv: readonly string[],

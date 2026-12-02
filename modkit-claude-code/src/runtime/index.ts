@@ -59,6 +59,7 @@ import { CLAUDE_CODE_CAPABILITIES, type ClaudeCodeCapabilities } from '../spec.t
 import { ClaudeCompletion } from './answers.ts'
 import { ClaudeVerdict } from './decide.ts'
 import { Drawing } from './draw.ts'
+import { ClaudeMcpText } from './mcp-text.ts'
 
 function callsFor($: EngineInterface): Pick<Harness, 'mcp' | 'complete' | 'copy'> {
   return {
@@ -68,7 +69,11 @@ function callsFor($: EngineInterface): Pick<Harness, 'mcp' | 'complete' | 'copy'
           input === undefined
             ? await $.mcp.call(server, tool)
             : await $.mcp.call(server, tool, { ...input })
-        return McpResponse.parse(result).toResult()
+        const answer = McpResponse.parse(result).toResult()
+        const setAside = answer.isOk
+          ? new ClaudeMcpText(answer.text).setAsidePath(await $.session.id())
+          : undefined
+        return setAside === undefined ? answer : { ...answer, text: await $.fs.read(setAside) }
       } catch (error) {
         return { isOk: false, reason: errorMessage(error) }
       }
