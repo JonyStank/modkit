@@ -31,7 +31,7 @@ export const OPENCODE_CAPABILITIES: OpencodeCapabilities = {
   commands: NATIVE,
   panes: {
     kind: 'lowered',
-    why: 'opencode shows one pane at a time, the newest, and presses a button only by its hotkey',
+    why: 'opencode shows one pane at a time, the newest, presses a button only by its hotkey, and takes what a field holds in a dialog its hotkey opens',
   },
   beforeShell: NATIVE,
   afterShell: NATIVE,
@@ -72,6 +72,14 @@ export type NodeJson =
       children: NodeJson[]
     }
   | { kind: 'Button'; id: string; hotkey?: string; label: string }
+  | {
+      kind: 'Input'
+      id: string
+      hotkey?: string
+      label?: string
+      placeholder?: string
+      value: string
+    }
   | { kind: 'Markdown'; text: string }
   /** A PNG, base64, over a box of `columns` by `rows` cells. */
   | { kind: 'Img'; png: string; columns: number; rows: number; fallback: string }
@@ -125,6 +133,14 @@ const NodeJsonSchema: v.GenericSchema<unknown, NodeJson> = v.lazy(() =>
       hotkey: v.exactOptional(v.string()),
       label: v.string(),
     }),
+    v.object({
+      kind: v.literal('Input'),
+      id: v.string(),
+      hotkey: v.exactOptional(v.string()),
+      label: v.exactOptional(v.string()),
+      placeholder: v.exactOptional(v.string()),
+      value: v.string(),
+    }),
     v.object({ kind: v.literal('Markdown'), text: v.string() }),
     v.object({
       kind: v.literal('Img'),
@@ -155,6 +171,11 @@ export type SessionId = string & v.Brand<'SessionId'>
 const SessionIdSchema = v.pipe(v.string(), v.minLength(1), v.brand('SessionId'))
 const SessionInputSchema = v.object({ sessionID: SessionIdSchema })
 const PressInputSchema = v.object({ sessionID: SessionIdSchema, button: v.string() })
+const SubmitInputSchema = v.object({
+  sessionID: SessionIdSchema,
+  input: v.string(),
+  value: v.string(),
+})
 const RunInputSchema = v.object({ sessionID: SessionIdSchema, command: v.string() })
 const CloseInputSchema = v.object({ sessionID: SessionIdSchema, pane: v.string() })
 const RunOutputSchema = v.object({ text: v.optional(v.string()) })
@@ -187,6 +208,7 @@ export interface Contract {
   readonly methods: {
     readonly view: Method<never>
     readonly press: Method<'button'>
+    readonly submit: Method<'input' | 'value'>
     readonly run: Method<'command'>
     readonly close: Method<'pane'>
   }
@@ -241,6 +263,13 @@ export class OpencodeContract {
     return parsed.success ? parsed.output : undefined
   }
 
+  static parseSubmit(
+    raw: unknown,
+  ): { sessionID: SessionId; input: string; value: string } | undefined {
+    const parsed = v.safeParse(SubmitInputSchema, raw)
+    return parsed.success ? parsed.output : undefined
+  }
+
   static parseRun(raw: unknown): { sessionID: SessionId; command: string } | undefined {
     const parsed = v.safeParse(RunInputSchema, raw)
     return parsed.success ? parsed.output : undefined
@@ -263,6 +292,7 @@ export class OpencodeContract {
       methods: {
         view: { input: SESSION, output: ANY_OBJECT },
         press: { input: sessionAnd({ button: TEXT }), output: ANY_OBJECT },
+        submit: { input: sessionAnd({ input: TEXT, value: TEXT }), output: ANY_OBJECT },
         run: { input: sessionAnd({ command: TEXT }), output: ANY_OBJECT },
         close: { input: sessionAnd({ pane: TEXT }), output: ANY_OBJECT },
       },

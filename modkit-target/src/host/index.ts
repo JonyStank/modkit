@@ -33,6 +33,7 @@ export { Result } from './result.ts'
 export {
   ModkitTargetRuntime,
   type ButtonPress,
+  type InputSubmit,
   type HookedCall,
   type HookedResult,
   type Repeat,
@@ -50,6 +51,7 @@ export {
   type HarnessAdapter,
   type Images,
   type ImgNode,
+  type InputNode,
   type LinkNode,
   type MarkdownNode,
   type PaneView,

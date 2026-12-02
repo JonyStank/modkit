@@ -3,6 +3,7 @@ import {
   textOf,
   type ButtonNode,
   type ImgNode,
+  type InputNode,
   type LinkNode,
   type MarkdownNode,
   type StackNode,
@@ -79,6 +80,7 @@ export interface UiVisitor<Out> {
   readonly link: (node: LinkNode) => Out
   readonly stack: (node: StackNode) => Out
   readonly button: (node: ButtonNode) => Out
+  readonly input: (node: InputNode) => Out
   readonly img: (node: ImgNode) => Out
   readonly markdown: (node: MarkdownNode) => Out
 }
@@ -109,6 +111,8 @@ export class UiTree {
         return visitor.stack(node)
       case 'Button':
         return visitor.button(node)
+      case 'Input':
+        return visitor.input(node)
       case 'Img':
         return visitor.img(node)
       case 'Markdown':
@@ -130,20 +134,36 @@ export class UiTree {
     return node.key ?? (node.hotkey === undefined ? fallbackPath : `hotkey:${node.hotkey}`)
   }
 
+  /** Stable identity key for an {@link InputNode}, preferring explicit key, then hotkey, then path. */
+  static inputKey(node: InputNode, fallbackPath: string): string {
+    return node.key ?? (node.hotkey === undefined ? fallbackPath : `input:${node.hotkey}`)
+  }
+
   /** Flatten all nodes in this tree into plain text. */
   text(): string {
     return textOf(this.#nodes)
   }
 
-  /** Collect every {@link ButtonNode} in this tree in document order via {@link UiTree.visit}. */
+  /** Collect every {@link ButtonNode} in this tree in document order. */
   buttons(): readonly ButtonNode[] {
-    return this.#nodes.flatMap((node): readonly ButtonNode[] =>
-      UiTree.visit<readonly ButtonNode[]>(node, {
+    return this.controls().filter((control) => control.kind === 'Button')
+  }
+
+  /** Collect every {@link InputNode} in this tree in document order. */
+  inputs(): readonly InputNode[] {
+    return this.controls().filter((control) => control.kind === 'Input')
+  }
+
+  /** Collect every button and field in this tree, what a person acts on, in document order. */
+  controls(): readonly (ButtonNode | InputNode)[] {
+    return this.#nodes.flatMap((node): readonly (ButtonNode | InputNode)[] =>
+      UiTree.visit<readonly (ButtonNode | InputNode)[]>(node, {
         string: () => [],
-        text: (textNode) => UiTree.of(textNode.children).buttons(),
-        link: (linkNode) => UiTree.of(linkNode.children).buttons(),
-        stack: (stack) => UiTree.of(stack.children).buttons(),
+        text: (textNode) => UiTree.of(textNode.children).controls(),
+        link: (linkNode) => UiTree.of(linkNode.children).controls(),
+        stack: (stack) => UiTree.of(stack.children).controls(),
         button: (button) => [button],
+        input: (input) => [input],
         img: () => [],
         markdown: () => [],
       }),

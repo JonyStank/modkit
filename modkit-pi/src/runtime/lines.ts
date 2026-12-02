@@ -6,6 +6,7 @@ import {
   type Border,
   type ButtonNode,
   type ImgNode,
+  type InputNode,
   type LinkNode,
   type StyledSpan,
   type TextNode,
@@ -13,15 +14,25 @@ import {
   type UiNode,
 } from '@atuin/modkit-target/host'
 
-// Drawn before the button the keyboard is on.
+// Drawn before the button or field the keyboard is on.
 export const PICK_MARK = '›'
 
 export interface Paint {
   text: (span: StyledSpan) => string
   border: (border: { tone: Tone | undefined; text: string }) => string
   button: (button: { label: string; hotkey: string | undefined; isPicked: boolean }) => string
-  // The button the keyboard is on, which enter presses.
-  picked?: ButtonNode | undefined
+  // A field no one types into: its label, then its text, or its placeholder when `isEmpty`.
+  input: (input: {
+    label: string
+    hotkey: string | undefined
+    text: string
+    isEmpty: boolean
+    isPicked: boolean
+  }) => string
+  // The button or field the keyboard is on, which enter presses or starts typing into.
+  picked?: ButtonNode | InputNode | undefined
+  // The field typed into, drawn by its editor.
+  editing?: { input: InputNode; lines: (width: number) => readonly string[] } | undefined
   // Whether a link's text is followed by its URL: where the terminal opens no links, and the
   // nodes are drawn with room for it.
   spellsUrls: boolean
@@ -180,6 +191,19 @@ export class PiLineRenderer {
           }),
           width,
         }),
+      input: (input) => {
+        if (input === paint.editing?.input) return [...paint.editing.lines(width)]
+        return wrapped({
+          text: paint.input({
+            label: input.label ?? '',
+            hotkey: input.hotkey,
+            text: input.value === '' ? (input.placeholder ?? '') : input.value,
+            isEmpty: input.value === '',
+            isPicked: input === paint.picked,
+          }),
+          width,
+        })
+      },
       img: (img) => {
         const picture = paint.image({ node: img, width })
         return picture === undefined ? wrapped({ text: img.fallback, width }) : [...picture]

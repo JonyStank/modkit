@@ -212,11 +212,11 @@ class MountedMod implements Mounted {
       write: (change) => {
         this.#write(change)
       },
-      action: (onPress) => async (press) => {
+      action: (handler, phase) => async (input) => {
         try {
-          await onPress(press)
+          await handler(input)
         } catch (error) {
-          this.#adapter.report({ phase: 'press', error })
+          this.#adapter.report({ phase, error })
         }
       },
       query: (registration) => {

@@ -10,6 +10,14 @@
  * protocol, and draws the fallback as the `alt` where the terminal speaks none. Every other surface
  * refuses a tree holding an `Image`, so draws the fallback as text.
  *
+ * An `Input` is Claude Code's `Input`. Claude Code gives a field no hotkey, so a field with a hotkey
+ * is led by a button of that hotkey, which moves the ring onto the field. Claude Code draws that
+ * button as `hotkey: label`, so its label is the field's label without a trailing colon. A submit
+ * or Escape moves the ring back onto the button, so that the pane's other hotkeys answer again.
+ *
+ * Claude Code empties a field on a submit, and draws the field's value again only when it changes.
+ * So each submit draws the field under a new key, and Claude Code shows the value the mod draws.
+ *
  * @module
  */
 
@@ -20,6 +28,7 @@ import {
   UiTree,
   type ButtonNode,
   type ImgNode,
+  type InputNode,
   type LinkNode,
   type StackNode,
   type TextNode,
@@ -67,26 +76,64 @@ const boxProps = (node: StackNode): Readonly<Record<string, unknown>> => ({
   ...(node.paddingY !== undefined && { paddingY: node.paddingY }),
 })
 
+// The key of the button that leads the field of key `field`.
+const leadKeyOf = (field: string): string => `${field}.hotkey`
+
+// The key a field is drawn under after `submits` submits.
+const drawnKeyOf = (field: string, submits: number): string =>
+  submits === 0 ? field : `${field}~${submits}`
+
 /**
  * Drawing modkit {@link UiNode} trees with the elements one Claude Code surface resolves, and
  * pressing their buttons through `press`, which runs on that surface's `$`.
  *
- * Claude Code holds a press until the promise `press` returns settles, and what the mod opens
- * meanwhile is the person's.
+ * Claude Code holds a press or a submit until the promise `press` or `submit` returns settles, and
+ * what the mod opens meanwhile is the person's. `focus` moves the surface's ring onto the element of
+ * a key. `submits` counts the submits of the field of a key, which `submit` adds one to.
  */
 export class Drawing {
   readonly #elements: Elements
   readonly #press: (button: ButtonNode) => Promise<void>
+  readonly #submit: (submitted: { input: InputNode; key: string; value: string }) => Promise<void>
+  readonly #focus: (key: string) => Promise<void>
+  readonly #submits: (key: string) => number
 
   constructor({
     elements,
     press,
+    submit,
+    focus,
+    submits,
   }: {
     elements: Elements
     press: (button: ButtonNode) => Promise<void>
+    submit: (submitted: { input: InputNode; key: string; value: string }) => Promise<void>
+    focus: (key: string) => Promise<void>
+    submits: (key: string) => number
   }) {
     this.#elements = elements
     this.#press = press
+    this.#submit = submit
+    this.#focus = focus
+    this.#submits = submits
+  }
+
+  /**
+   * The key of the button leading the field of `nodes` that is drawn under `drawn`, when a hotkey
+   * leads it. `submits` counts the submits of the field of a key, as the Drawing's own does.
+   */
+  static leadOf(
+    nodes: readonly UiNode[],
+    { drawn, submits }: { drawn: string | undefined; submits: (key: string) => number },
+  ): string | undefined {
+    // A field a hotkey leads goes by its own key or its hotkey, never by its place.
+    const led = UiTree.of(nodes)
+      .inputs()
+      .find((input) => {
+        const key = UiTree.inputKey(input, '')
+        return input.hotkey !== undefined && drawnKeyOf(key, submits(key)) === drawn
+      })
+    return led === undefined ? undefined : leadKeyOf(UiTree.inputKey(led, ''))
   }
 
   /** Draw `nodes`, keying each by its position under `at`. */
@@ -101,6 +148,7 @@ export class Drawing {
         stack: (stack) =>
           h(elements.Box, { key, ...boxProps(stack) }, ...this.nodes(stack.children, key)),
         button: (button) => this.#button(button, key),
+        input: (input) => this.#input(input, key),
         img: (img) => this.#image(img, key),
         markdown: (md) => h(elements.Markdown, { key, text: md.text }),
       })
@@ -119,6 +167,7 @@ export class Drawing {
         case 'Column':
         case 'Row':
         case 'Button':
+        case 'Input':
         case 'Img':
         case 'Markdown':
           break
@@ -164,5 +213,31 @@ export class Drawing {
       ...(node.hotkey !== undefined && { hotkey: node.hotkey }),
       onPress: async () => this.#press(node),
     })
+  }
+
+  #input(node: InputNode, key: string): RenderNode {
+    const { Box, Button, Input } = this.#elements
+    const inputKey = UiTree.inputKey(node, key)
+    const leadKey = leadKeyOf(inputKey)
+    const drawnKey = drawnKeyOf(inputKey, this.#submits(inputKey))
+    const field = h(Input, {
+      key: drawnKey,
+      ...(node.hotkey === undefined && node.label !== undefined && { label: node.label }),
+      ...(node.placeholder !== undefined && { placeholder: node.placeholder }),
+      value: node.value,
+      onSubmit: async (value: string) => {
+        await this.#submit({ input: node, key: inputKey, value })
+        if (node.hotkey !== undefined) await this.#focus(leadKey)
+      },
+    })
+    if (node.hotkey === undefined) return field
+    const lead = h(Button, {
+      key: leadKey,
+      label: (node.label ?? '').replace(/\s*:?\s*$/u, ''),
+      plain: true,
+      hotkey: node.hotkey,
+      onPress: async () => this.#focus(drawnKey),
+    })
+    return h(Box, { key, flexDirection: 'row', gap: 1 }, lead, field)
   }
 }

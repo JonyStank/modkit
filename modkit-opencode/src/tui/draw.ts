@@ -18,6 +18,9 @@ export interface Span {
 
 export type BorderStyle = 'single' | 'rounded' | 'double' | 'heavy'
 
+/** A button or a field of a pane, which its hotkey presses or opens a dialog to type into. */
+export type Control = Extract<NodeJson, { kind: 'Button' | 'Input' }>
+
 export type Spec =
   | { tag: 'text'; spans: Span[] }
   | {
@@ -85,6 +88,8 @@ function plainText(node: NodeJson): string {
       return node.children.map((child) => plainText(child)).join('')
     case 'Button':
       return node.label
+    case 'Input':
+      return `${node.label ?? ''}${node.value === '' ? (node.placeholder ?? '') : node.value}`
     case 'Img':
       return node.fallback
     case 'Markdown':
@@ -179,9 +184,9 @@ export class OpenTuiView {
     return new OpenTuiView({ hasKeys, spellsUrls }).#renderNodes(nodes)
   }
 
-  /** Collect every button hotkey in `nodes` (first occurrence wins) via exhaustive traversal. */
-  static hotkeys(nodes: readonly NodeJson[]): Map<string, string> {
-    const found = new Map<string, string>()
+  /** The buttons and fields of `nodes` by their hotkeys, the first of each hotkey. */
+  static hotkeys(nodes: readonly NodeJson[]): Map<string, Control> {
+    const found = new Map<string, Control>()
     const walk = (node: NodeJson): void => {
       if (typeof node === 'string') return
       switch (node.kind) {
@@ -189,7 +194,8 @@ export class OpenTuiView {
         case 'Img':
           return
         case 'Button':
-          if (node.hotkey !== undefined && !found.has(node.hotkey)) found.set(node.hotkey, node.id)
+        case 'Input':
+          if (node.hotkey !== undefined && !found.has(node.hotkey)) found.set(node.hotkey, node)
           return
         case 'Text':
         case 'Link':
@@ -225,6 +231,21 @@ export class OpenTuiView {
             hotkey: node.hotkey,
             hasKeys: this.#hasKeys,
           }),
+        }
+      case 'Input':
+        return {
+          tag: 'text',
+          spans: [
+            ...buildButtonSpans({
+              label: node.label ?? '',
+              hotkey: node.hotkey,
+              hasKeys: this.#hasKeys,
+            }),
+            buildSpan({
+              text: node.value === '' ? (node.placeholder ?? '') : node.value,
+              style: { ...PLAIN, tone: node.value === '' ? 'dim' : 'plain' },
+            }),
+          ],
         }
       case 'Img': {
         const { png, columns, rows, fallback } = node

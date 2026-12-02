@@ -234,6 +234,7 @@ export type Phase =
   | 'beforeTool'
   | 'afterTool'
   | 'press'
+  | 'submit'
   | 'command'
   | 'close'
   | 'query'

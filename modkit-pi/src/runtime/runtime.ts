@@ -65,6 +65,9 @@ export class PiRuntime extends NodeTargetRuntime<ExtensionContext, PiCapabilitie
         press: ({ ctx, button }) => {
           void this.press(ctx, { button, surface: 'terminal' })
         },
+        submit: ({ ctx, input, value }) => {
+          void this.submit(ctx, { input, value })
+        },
         dismiss: (id) => {
           void this.dismiss(id)
         },

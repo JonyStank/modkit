@@ -1,5 +1,4 @@
 import type { Harness, Store, Stored } from '../harness/types.ts'
-import type { Press } from '../ui/button.ts'
 import type { Query } from '../ui/hooks/query.ts'
 import type { Images } from '../ui/img.ts'
 import type { Callback } from './schema.ts'
@@ -18,8 +17,11 @@ export interface RenderScope {
   readonly images: Images
   /** Persist `stored` under `key` and trigger a re-render. */
   write: (change: { key: string; stored: Stored }) => void
-  /** Wrap a button `onPress` so thrown errors are reported to the adapter instead of thrown. */
-  action: (onPress: Callback) => (press: Press) => Promise<void>
+  /**
+   * Wrap a handler of the person's interactions, a button's `onPress` or a field's `onSubmit`, so
+   * what it throws is reported to the adapter in `phase` instead of thrown.
+   */
+  action: (handler: Callback, phase: 'press' | 'submit') => (input: unknown) => Promise<void>
   query: (registration: QueryRegistration) => void
   refresh: (id: string) => Promise<void>
 }

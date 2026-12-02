@@ -1,7 +1,7 @@
 import type { ExtensionContext, Theme } from '@earendil-works/pi-coding-agent'
 import type { OverlayHandle, OverlayOptions, TUI } from '@earendil-works/pi-tui'
 
-import type { ButtonNode, Failure, UiNode } from '@atuin/modkit-target/host'
+import type { ButtonNode, Failure, InputNode, UiNode } from '@atuin/modkit-target/host'
 
 import { PiThemePaint } from './paint.ts'
 import { PaneComponent, type PaneState } from './pane.ts'
@@ -36,6 +36,7 @@ interface Drawn {
 
 export class Overlays implements Disposable {
   readonly #press: (pressed: { ctx: ExtensionContext; button: ButtonNode }) => void
+  readonly #submit: (submitted: { ctx: ExtensionContext; input: InputNode; value: string }) => void
   readonly #dismiss: (id: string) => void
   readonly #report: (failure: Failure) => void
   readonly #panes = new Map<string, OpenPane>()
@@ -43,14 +44,17 @@ export class Overlays implements Disposable {
 
   constructor({
     press,
+    submit,
     dismiss,
     report,
   }: {
     press: (pressed: { ctx: ExtensionContext; button: ButtonNode }) => void
+    submit: (submitted: { ctx: ExtensionContext; input: InputNode; value: string }) => void
     dismiss: (id: string) => void
     report: (failure: Failure) => void
   }) {
     this.#press = press
+    this.#submit = submit
     this.#dismiss = dismiss
     this.#report = report
   }
@@ -187,6 +191,9 @@ export class Overlays implements Disposable {
         new PiThemePaint(theme).paint({ hasKeys, isLine: false, drawsImages: false }),
       press: (button) => {
         this.#press({ ctx, button })
+      },
+      submit: (input, value) => {
+        this.#submit({ ctx, input, value })
       },
       close: () => {
         this.forget(id)

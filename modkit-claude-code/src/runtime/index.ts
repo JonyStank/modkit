@@ -43,6 +43,7 @@ import {
   type Harness,
   type HarnessAdapter,
   type Images,
+  type InputNode,
   type Mod,
   type Options,
   type PaneOpened,
@@ -168,6 +169,7 @@ export interface ClaudeEngine {
   readonly toast: EngineInterface['ui']['toast']
   readonly open: EngineInterface['ui']['open']
   readonly close: EngineInterface['ui']['close']
+  readonly focus: EngineInterface['ui']['focus']
   readonly panes: EngineInterface['ui']['panes']
   readonly resolve: EngineInterface['ui']['resolve']
   readonly register: EngineInterface['command']['register']
@@ -186,6 +188,7 @@ export function engineOf($: EngineInterface): ClaudeEngine {
     },
     open: async (pane) => $.ui.open(pane),
     close: async (pane) => $.ui.close(pane),
+    focus: async (args) => $.ui.focus(args),
     panes: async () => $.ui.panes(),
     resolve: (e) => $.ui.resolve(e),
     register: async (command) => $.command.register(command),
@@ -260,6 +263,12 @@ function rowOf(props: RenderInput['props']): ToolRow | undefined {
  * that hook's `$`.
  */
 export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeCodeCapabilities> {
+  // The key of the element that holds each pane's ring, by the pane's id. Claude Code doesn't raise
+  // a plugin's own `ui.focus` hook for a move that the plugin makes, so #focus notes those moves.
+  readonly #rings = new Map<string, string | undefined>()
+  // How many times each field was submitted, by its site's id and its key, which Drawing draws it by.
+  readonly #submits = new Map<string, number>()
+
   constructor({ mod, options, images }: { mod: Mod<Options>; options: Options; images: Images }) {
     super({ mod, options, images, capabilities: CLAUDE_CODE_CAPABILITIES })
   }
@@ -355,8 +364,44 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     next: Next<'ui.close'>,
   ): Promise<Result<'ui.close'>> {
     const closed = await next(e)
+    this.#rings.delete(e.id)
+    for (const field of this.#submits.keys()) {
+      if (field.startsWith(`${e.id}\n`)) this.#submits.delete(field)
+    }
     if (e.origin.kind === 'person') await this.dismiss(e.id)
     return closed
+  }
+
+  /** The `ui.focus` hook for a pane: note the element the person moves its ring onto. */
+  async focusPane(
+    _engine: ClaudeEngine,
+    e: Input<'ui.focus'>,
+    next: Next<'ui.focus'>,
+  ): Promise<Result<'ui.focus'>> {
+    const moved = await next(e)
+    if (moved.deny === undefined) this.#rings.set(e.requestId, e.element)
+    return moved
+  }
+
+  /**
+   * The `ui.key` hook for Escape in a pane. Claude Code's field hands the keys back to the prompt on
+   * Escape. When a hotkey's button leads the field, the ring moves back onto that button instead, as
+   * a submit moves it, so that the pane keeps the keys.
+   */
+  async escapePane(
+    engine: ClaudeEngine,
+    e: Input<'ui.key'>,
+    next: Next<'ui.key'>,
+  ): Promise<Result<'ui.key'>> {
+    const lead = Drawing.leadOf(this.paneBody(e.requestId) ?? [], {
+      drawn: this.#rings.get(e.requestId),
+      submits: (key) => this.#submits.get(`${e.requestId}\n${key}`) ?? 0,
+    })
+    if (lead === undefined) return next(e)
+    // Claude Code hands the key on unless its hook answers within 50 ms, so the move isn't awaited.
+    // A move that fails leaves the ring where it was, which is all a failed Esc can do.
+    this.#focus(engine, { requestId: e.requestId, key: lead }).catch(() => undefined)
+    return {}
   }
 
   /** The `tool.check` hook for Bash: the mod's `beforeShell` verdict. */
@@ -477,12 +522,40 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     }
   }
 
-  // A Drawing for the surface `e` renders on, whose buttons press on that hook's `$`.
+  // A Drawing for the surface `e` renders on, whose buttons press and fields submit on that hook's
+  // `$`, and whose ring is the one of the site `e` draws.
   #drawingFor(engine: ClaudeEngine, e: RenderInput): Drawing {
     return new Drawing({
       elements: engine.resolve(e),
       press: async (button: ButtonNode) => this.press(engine, { button, surface: e.surface }),
+      submit: async ({ input, key, value }: { input: InputNode; key: string; value: string }) => {
+        const field = `${e.requestId}\n${key}`
+        this.#submits.set(field, (this.#submits.get(field) ?? 0) + 1)
+        await this.submit(engine, { input, value })
+        await engine.bumpView()
+      },
+      focus: async (key: string) => this.#focus(engine, { requestId: e.requestId, key }),
+      submits: (key: string) => this.#submits.get(`${e.requestId}\n${key}`) ?? 0,
     })
+  }
+
+  // Move the ring of the site `requestId` names onto the element of `key`. For one of the mod's
+  // panes, the ring is noted as moved at once, so an Esc pressed while it moves isn't taken twice,
+  // and noted back where it was if Claude Code refuses the move.
+  async #focus(
+    engine: ClaudeEngine,
+    { requestId, key }: { requestId: string; key: string },
+  ): Promise<void> {
+    if (this.paneBody(requestId) === undefined) {
+      await engine.focus({ requestId, key })
+      return
+    }
+    const before = this.#rings.get(requestId)
+    this.#rings.set(requestId, key)
+    const moved = await engine.focus({ requestId, key })
+    if (moved.deny === undefined || this.#rings.get(requestId) !== key) return
+    if (before === undefined) this.#rings.delete(requestId)
+    else this.#rings.set(requestId, before)
   }
 }
 
@@ -510,6 +583,12 @@ export function registerHooks(on: On, runtime: ClaudeCodeRuntime): void {
   on('ui.render', { component: 'Pane' }, async ($, e, next) =>
     runtime.renderPane(engineOf($), e, next),
   )
+  on('ui.focus', { component: 'Pane' }, async ($, e, next) =>
+    runtime.focusPane(engineOf($), e, next),
+  )
+  on('ui.key', { component: 'Pane', key: 'escape' }, async ($, e, next) =>
+    runtime.escapePane(engineOf($), e, next),
+  ).catch(async (_$, e, next) => next(e))
   on('command.run', async ($, e, next) => runtime.runCommand(engineOf($), e, next)).catch(
     async (_$, e, next) => next(e),
   )
