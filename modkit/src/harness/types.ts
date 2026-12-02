@@ -206,6 +206,11 @@ export interface Harness {
   resume: (id: string) => Promise<Resumed>
   /** Display a short notification to the user. */
   notify: (text: string) => Delivery
+  /**
+   * Add `text` to the transcript as a line for the user, which the model doesn't read. A harness
+   * that draws no such line shows it as a notification.
+   */
+  log: (text: string) => Delivery
   /** Append `text` to the conversation context read by the model without starting a new turn. */
   inject: (text: string) => Promise<Delivery>
   /** Return the current time in milliseconds since the Unix epoch. */
