@@ -24,8 +24,10 @@ allowBuilds:
   '@google/genai': false
   protobufjs: false
 
-# opencode's own packages, installed for their types, bring in npm's tooling at versions with
-# advisories. Nothing here runs it, so each is raised to its fixed release.
+# opencode's and pi's own packages, installed for their types, bring in npm's tooling at versions
+# with advisories. Nothing here runs it, so each is raised to its fixed release.
 overrides:
+  cross-spawn: ^7.1.0
   glob: ^14.0.2
-  minimatch: ^11.0.1
+  minimatch: ^11.0.8
+  tar: ^8.0.2
