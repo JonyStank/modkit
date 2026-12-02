@@ -45,6 +45,8 @@ import {
   type Images,
   type Mod,
   type Options,
+  type PaneOpened,
+  type PaneOpening,
   type Repeat,
   type RuntimeHosts,
   type ShellResult,
@@ -190,6 +192,26 @@ function followedBy(engine: ClaudeEngine, ran: ToolCallResult, followup: Followu
   if (followup.note !== undefined) engine.toast(followup.note)
   if (followup.context === undefined) return ran
   return { ...ran, context: [...(ran.context ?? []), followup.context] }
+}
+
+/**
+ * Open `pane` in front of the plugin's others, with the keyboard.
+ *
+ * Claude Code hands a pane the keyboard only from the prompt, so a pane of the plugin's holding it
+ * is closed first, and opened again behind, whether or not `pane` opens.
+ */
+async function openInFront(
+  engine: ClaudeEngine,
+  { id, title }: Omit<PaneOpening, 'focus'>,
+): Promise<PaneOpened> {
+  const panes = await engine.panes()
+  const holding = panes.filter((pane) => pane.isFocused && !id.equals(pane.id))
+  await Promise.all(holding.map(async (pane) => engine.close({ id: pane.id })))
+  try {
+    return await engine.open({ id: id.toString(), title, focus: true })
+  } finally {
+    await Promise.all(holding.map(async (pane) => engine.open({ id: pane.id, title: pane.title })))
+  }
 }
 
 const ENVELOPE = new Set(['tool', 'tool_use_id', 'consent', 'agentId', 'requestMeta'])
@@ -397,7 +419,7 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     return {
       panes: {
         open: async (engine, { id, title, focus }) =>
-          engine.open({ id: id.toString(), title, ...(focus && { focus }) }),
+          focus ? openInFront(engine, { id, title }) : engine.open({ id: id.toString(), title }),
         close: async (engine, id) => engine.close({ id: id.toString() }),
         isShown: async (engine, id) => {
           const panes = await engine.panes()
@@ -417,9 +439,7 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
   #drawingFor(engine: ClaudeEngine, e: RenderInput): Drawing {
     return new Drawing({
       elements: engine.resolve(e),
-      press: (button: ButtonNode): void => {
-        this.press(engine, { button, surface: e.surface })
-      },
+      press: async (button: ButtonNode) => this.press(engine, { button, surface: e.surface }),
     })
   }
 }

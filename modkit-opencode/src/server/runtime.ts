@@ -51,7 +51,7 @@ export class OpencodeRuntime extends NodeTargetRuntime<OpencodeSession, Opencode
 
   pressed(session: OpencodeSession, button: string): void {
     const node = this.drawn().button(button)
-    if (node !== undefined) this.press(session, { button: node, surface: 'terminal' })
+    if (node !== undefined) void this.press(session, { button: node, surface: 'terminal' })
   }
 
   async run(session: OpencodeSession, name: string): Promise<string | undefined> {
