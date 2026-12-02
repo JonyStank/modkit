@@ -393,7 +393,10 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     e: Input<'ui.key'>,
     next: Next<'ui.key'>,
   ): Promise<Result<'ui.key'>> {
-    const lead = Drawing.leadOf(this.paneBody(e.requestId) ?? [], this.#rings.get(e.requestId))
+    const lead = Drawing.leadOf(this.paneBody(e.requestId) ?? [], {
+      drawn: this.#rings.get(e.requestId),
+      submits: (key) => this.#submits.get(`${e.requestId}\n${key}`) ?? 0,
+    })
     if (lead === undefined) return next(e)
     // Claude Code hands the key on unless its hook answers within 50 ms, so the move isn't awaited.
     // A move that fails leaves the ring where it was, which is all a failed Esc can do.

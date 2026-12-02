@@ -210,6 +210,10 @@ const PICKS: readonly { key: KeyId; by: number }[] = [
 const fieldKey = ({ input, at }: { input: InputNode; at: number }): string =>
   UiTree.inputKey(input, `field:${at}`)
 
+// The fields among `inputs` that go by `key`, in order. Two fields in separate rows can share a key.
+const fieldsKeyed = (inputs: readonly InputNode[], key: string): InputNode[] =>
+  inputs.filter((input, at) => fieldKey({ input, at }) === key)
+
 // A field's placeholder as its editor draws it, dim as the pane draws it.
 const dimmed =
   (paint: Paint): ((text: string) => string) =>
@@ -237,7 +241,8 @@ export class PaneComponent implements Component {
   // Which of the pane's buttons and fields the keyboard is on.
   #picked: number | undefined = undefined
   // The field typed into, by the key it goes by, and what it holds while it's typed into.
-  #typing: { key: string; editor: Editor } | undefined = undefined
+  // `nth` tells the field apart from others that share its key.
+  #typing: { key: string; nth: number; editor: Editor } | undefined = undefined
   // True from a move of the keyboard to the render that scrolls its button into view.
   #isRevealing = false
 
@@ -299,7 +304,7 @@ export class PaneComponent implements Component {
   }
 
   handleInput(data: string): void {
-    if (this.#typing !== undefined) {
+    if (this.#pickTyped() !== undefined && this.#typing !== undefined) {
       this.#typing.editor.handleInput(data)
       this.#redraw()
       return
@@ -328,8 +333,10 @@ export class PaneComponent implements Component {
 
   // Start typing into `input` from the text it holds, with the cursor after it.
   #type(input: InputNode): void {
-    const at = UiTree.of(this.#pane.body).inputs().indexOf(input)
-    this.#typing = { key: fieldKey({ input, at }), editor: this.#editorFor(input) }
+    const inputs = UiTree.of(this.#pane.body).inputs()
+    const key = fieldKey({ input, at: inputs.indexOf(input) })
+    const nth = fieldsKeyed(inputs, key).indexOf(input)
+    this.#typing = { key, nth, editor: this.#editorFor(input) }
   }
 
   // Enter submits what `input`'s editor holds, to the field the mod draws for it by then, and esc
@@ -356,14 +363,15 @@ export class PaneComponent implements Component {
     return editor
   }
 
-  // Move the keyboard onto the field typed into, where the mod draws it now, and return that field,
-  // if the mod still draws it.
+  // Move the keyboard onto the field typed into, where the mod draws it now, and return that field.
+  // Typing stops when the mod no longer draws the field, so the keys go back to the pane.
   #pickTyped(): InputNode | undefined {
     if (this.#typing === undefined) return undefined
-    const { key } = this.#typing
+    const { key, nth } = this.#typing
     const tree = UiTree.of(this.#pane.body)
-    const field = tree.inputs().find((input, at) => fieldKey({ input, at }) === key)
+    const field = fieldsKeyed(tree.inputs(), key)[nth]
     this.#picked = field === undefined ? undefined : tree.controls().indexOf(field)
+    if (field === undefined) this.#typing = undefined
     return field
   }
 

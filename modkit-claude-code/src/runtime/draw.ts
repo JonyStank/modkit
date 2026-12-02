@@ -79,8 +79,7 @@ const boxProps = (node: StackNode): Readonly<Record<string, unknown>> => ({
 // The key of the button that leads the field of key `field`.
 const leadKeyOf = (field: string): string => `${field}.hotkey`
 
-// The key a field is drawn under after `submits` submits, and the field's own key back from it.
-const SUBMITS = /~\d+$/u
+// The key a field is drawn under after `submits` submits.
 const drawnKeyOf = (field: string, submits: number): string =>
   submits === 0 ? field : `${field}~${submits}`
 
@@ -119,13 +118,22 @@ export class Drawing {
     this.#submits = submits
   }
 
-  /** The key of the button leading the field of key `field` in `nodes`, when a hotkey leads it. */
-  static leadOf(nodes: readonly UiNode[], field: string | undefined): string | undefined {
-    const key = field?.replace(SUBMITS, '')
-    const isLed = UiTree.of(nodes)
+  /**
+   * The key of the button leading the field of `nodes` that is drawn under `drawn`, when a hotkey
+   * leads it. `submits` counts the submits of the field of a key, as the Drawing's own does.
+   */
+  static leadOf(
+    nodes: readonly UiNode[],
+    { drawn, submits }: { drawn: string | undefined; submits: (key: string) => number },
+  ): string | undefined {
+    // A field a hotkey leads goes by its own key or its hotkey, never by its place.
+    const led = UiTree.of(nodes)
       .inputs()
-      .some((input) => input.hotkey !== undefined && UiTree.inputKey(input, '') === key)
-    return isLed && key !== undefined ? leadKeyOf(key) : undefined
+      .find((input) => {
+        const key = UiTree.inputKey(input, '')
+        return input.hotkey !== undefined && drawnKeyOf(key, submits(key)) === drawn
+      })
+    return led === undefined ? undefined : leadKeyOf(UiTree.inputKey(led, ''))
   }
 
   /** Draw `nodes`, keying each by its position under `at`. */
