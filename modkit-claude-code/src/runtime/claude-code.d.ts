@@ -68,6 +68,8 @@ declare module 'claude-code' {
     readonly ui: {
       resolve(e: { surface: string }): Elements
       toast(text: string): void
+      /** Append a dim line to the transcript, which the model never reads. */
+      log(text: string): void
       open(pane: {
         id: string
         title: string

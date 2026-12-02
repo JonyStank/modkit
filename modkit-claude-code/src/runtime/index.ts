@@ -137,11 +137,16 @@ async function harnessFor($: EngineInterface): Promise<HarnessAdapter> {
       $.ui.toast(text)
       return 'now'
     },
+    log: (text) => {
+      $.ui.log(text)
+      return 'now'
+    },
     inject: async (text) => {
       const appended = await $.session.append({
         message: { type: 'user', content: [{ type: 'text', text }] },
       })
-      return appended.deny === undefined ? 'now' : 'dropped'
+      // The row waits for the model's next request; the person never sees it.
+      return appended.deny === undefined ? 'queued' : 'dropped'
     },
     ...callsFor($),
     now: () => Date.now(),

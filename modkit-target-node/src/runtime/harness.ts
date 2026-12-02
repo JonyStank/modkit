@@ -101,6 +101,8 @@ export class NodeHarnessBuilder {
       // No Node target can swap the conversation from where a mod runs: pi only from a command.
       resume: async () => ({ isResumed: false, reason: `a mod can't resume a session in ${name}` }),
       notify: this.#notify,
+      // None of the Node targets draws a line in its transcript yet: pi could, with an entry renderer.
+      log: this.#notify,
       inject: this.#inject,
       now: () => Date.now(),
       store,
