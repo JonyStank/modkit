@@ -85,7 +85,15 @@ export function buildHarness({
   signal: AbortSignal
 }): HarnessAdapter {
   let injected = 0
-  return NodeHarness.builder({ sessionId: id, cwd, servers, store, report, signal })
+  return NodeHarness.builder({
+    name: 'opencode',
+    sessionId: id,
+    cwd,
+    servers,
+    store,
+    report,
+    signal,
+  })
     .withComplete(async (request) => completeWith({ ctx, request }))
     .withNotify((text) => {
       notify(text)

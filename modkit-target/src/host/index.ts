@@ -78,6 +78,7 @@ export type {
   Mod,
   Options,
   Press,
+  Resumed,
   RunOptions,
   RunResult,
   ShellCall,

@@ -61,7 +61,7 @@ import { ClaudeVerdict } from './decide.ts'
 import { Drawing } from './draw.ts'
 import { ClaudeMcpText } from './mcp-text.ts'
 
-function callsFor($: EngineInterface): Pick<Harness, 'mcp' | 'complete' | 'copy'> {
+function callsFor($: EngineInterface): Pick<Harness, 'mcp' | 'complete' | 'resume' | 'copy'> {
   return {
     mcp: async ({ server, tool, input }) => {
       try {
@@ -85,6 +85,16 @@ function callsFor($: EngineInterface): Pick<Harness, 'mcp' | 'complete' | 'copy'
         return { isAnswered: false, reason: 'refused', detail: errorMessage(error) }
       }
     },
+    resume: async (id) => {
+      try {
+        const loaded = await $.session.load({ id })
+        return loaded.skip === undefined
+          ? { isResumed: true }
+          : { isResumed: false, reason: loaded.skip }
+      } catch (error) {
+        return { isResumed: false, reason: errorMessage(error) }
+      }
+    },
     copy: async (text, where) => {
       const surface = where?.surface
       const copied = await $.ui.copy({ text, ...(surface !== undefined && { surface }) })
@@ -102,6 +112,7 @@ async function harnessFor($: EngineInterface): Promise<HarnessAdapter> {
     },
   })
   return {
+    name: 'claude-code',
     session: { id: await $.session.id() },
     cwd: async () => $.session.cwd(),
     root: async () => $.session.root(),
@@ -310,6 +321,17 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     return started
   }
 
+  /** The `session.load` hook: the conversation is swapped for another session, the mod with it. */
+  async loadSession(
+    engine: ClaudeEngine,
+    e: Input<'session.load'>,
+    next: Next<'session.load'>,
+  ): Promise<Result<'session.load'>> {
+    const loaded = await next(e)
+    if (loaded.id !== undefined) void this.restart(engine, loaded.id)
+    return loaded
+  }
+
   /** The `turn.complete` hook: tell the mod a turn ended. */
   async completeTurn(
     _engine: ClaudeEngine,
@@ -413,7 +435,17 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
   }
 
   protected override async adapter(engine: ClaudeEngine): Promise<HarnessAdapter> {
-    return engine.harness()
+    const harness = await engine.harness()
+    return {
+      ...harness,
+      // Claude Code skips a plugin's own `session.load` hook for a swap the plugin asks for. The
+      // mod on the session it left stops before the resume answers.
+      resume: async (id) => {
+        const resumed = await harness.resume(id)
+        if (resumed.isResumed) void this.restart(engine, id)
+        return resumed
+      },
+    }
   }
 
   protected override repeat(engine: ClaudeEngine, { everyMs, tick }: Repeat): void {
@@ -456,6 +488,7 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
  */
 export function registerHooks(on: On, runtime: ClaudeCodeRuntime): void {
   on('session.start', async ($, e, next) => runtime.startSession(engineOf($), e, next))
+  on('session.load', async ($, e, next) => runtime.loadSession(engineOf($), e, next))
   on('turn.complete', async ($, e, next) => runtime.completeTurn(engineOf($), e, next))
   on('ui.close', async ($, e, next) => runtime.closeUi(engineOf($), e, next)).catch(
     async (_$, e, next) => next(e),

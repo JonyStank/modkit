@@ -18,6 +18,7 @@ export type {
   Harness,
   McpCall,
   McpResult,
+  Resumed,
   RunOptions,
   RunResult,
   ShellCall,

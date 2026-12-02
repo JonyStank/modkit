@@ -13,6 +13,7 @@ export type {
   McpCall,
   McpResult,
   Phase,
+  Resumed,
   RunOptions,
   RunResult,
   ShellCall,

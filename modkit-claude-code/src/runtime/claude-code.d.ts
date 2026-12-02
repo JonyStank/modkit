@@ -48,6 +48,8 @@ declare module 'claude-code' {
       append(args: {
         message: { type: 'user'; content: readonly { type: 'text'; text: string }[] }
       }): Promise<{ deny?: string }>
+      /** Swap the conversation between turns, as `/resume` does; rejects under a turn or a dialog. */
+      load(args: SessionLoadInput): Promise<SessionLoadResult>
     }
     readonly fs: { read(path: string): Promise<string> }
     readonly process: {
@@ -163,7 +165,18 @@ declare module 'claude-code' {
     'ui.render': [RenderInput, RenderNode]
     'command.run': [CommandRunInput, CommandRunResult]
     'ui.close': [PaneCloseInput, unknown]
+    'session.load': [SessionLoadInput, SessionLoadResult]
   }
+
+  /** The session `session.load` binds: a saved one of this project by `id`, or a new one. */
+  export interface SessionLoadInput {
+    id?: string
+  }
+
+  /** The session bound once `session.load` swapped the conversation, or why it stayed. */
+  export type SessionLoadResult =
+    | { id: string; skip?: undefined }
+    | { skip: string; id?: undefined }
 
   /** Payload for `ui.close`, stating whether the plugin, user (`'person'`), or unload closed it. */
   export interface PaneCloseInput {
