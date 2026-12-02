@@ -86,9 +86,17 @@ export abstract class ModkitTargetRuntime<
   #commands: CommandHost<Engine> = NOP_COMMAND_HOST
   #view: ViewHost<Engine> = NOP_VIEW_HOST
   #mounted: Mounted | undefined = undefined
-  // The harness session the mod is mounted on.
+  // The session the harness runs now, which the mod is to be mounted on.
   #session: string | undefined = undefined
+  // The session the mounted mod was mounted on.
+  #mountedOn: string | undefined = undefined
+  // The mount under way or done: its setup, without the queries it starts the session with.
   #opening: Promise<void> | undefined = undefined
+  // The queries the first mount starts the session with, which `start` waits for too.
+  #starting: Promise<void> = Promise.resolve()
+  // The panes of commands that a stopped mount toggled, for the next mount to close the ones it
+  // doesn't define.
+  #left: PaneId[] = []
   #isDisposed = false
   #report: HarnessAdapter['report'] = REPORT_NOTHING
   readonly #reconciler = new PaneReconciler()
@@ -146,17 +154,22 @@ export abstract class ModkitTargetRuntime<
    */
   protected async start(engine: Engine): Promise<void> {
     this.#opening ??= this.#mount(engine)
-    return this.#opening
+    await this.#opening
+    await this.#starting
   }
 
   /**
-   * The harness swapped the conversation for another of its sessions: mount the mod afresh on it,
-   * once the mount under way settles. A swap that keeps the session, as a rewind does, changes
-   * nothing. The panes on screen stay, and close where the mod there doesn't show them.
+   * The harness swapped the conversation for its session `session`. The mod on the session the
+   * conversation left stops at once, so that what its handlers do next is dropped, and the mod mounts
+   * afresh on `session` once the mount under way is set up. A swap that keeps the session, as a
+   * rewind does, changes nothing. The panes on screen stay, and close where the mod there doesn't
+   * show them.
    */
-  protected async restart(engine: Engine): Promise<void> {
+  protected async restart(engine: Engine, session: string): Promise<void> {
     const opening = this.#opening
-    if (opening === undefined) return
+    if (opening === undefined || session === this.#session) return
+    this.#session = session
+    this.#unmount()
     // The hook that started a failed mount reports it; the new session mounts regardless.
     this.#opening = opening.catch(() => undefined).then(async () => this.#remount(engine))
     return this.#opening
@@ -274,19 +287,49 @@ export abstract class ModkitTargetRuntime<
     await this.#mountOn(engine, adapter)
   }
 
+  // Mount the mod on the session the harness runs now, unless it is mounted there already, as when
+  // a later swap's mount came first.
   async #remount(engine: Engine): Promise<void> {
-    if (this.#stopped()) return
+    if (this.#stopped() || this.#isOnSession()) return
+    this.#unmount()
     const adapter = await this.adapter(engine)
-    if (this.#stopped() || adapter.session.id === this.#session) return
+    if (this.#stopped()) return
+    await this.#mountOn(engine, adapter)
+    const defined = new Set(this.#commandPanes().map((id) => id.toString()))
+    const left = this.#left.filter((id) => !defined.has(id.toString()))
+    this.#left = []
+    await Promise.all(left.map(async (id) => this.#closeShown(engine, id)))
+  }
+
+  // Whether the mod is mounted on the session the harness runs now.
+  #isOnSession(): boolean {
+    return this.#mounted !== undefined && this.#mountedOn === this.#session
+  }
+
+  // Stop the mounted mod, noting the panes its commands toggle for the next mount to close.
+  #unmount(): void {
+    this.#left = [...this.#left, ...this.#commandPanes()]
     this.#mounted?.[Symbol.dispose]()
     this.#mounted = undefined
-    await this.#mountOn(engine, adapter)
+  }
+
+  // Close pane `id` if it shows.
+  async #closeShown(engine: Engine, id: PaneId): Promise<void> {
+    if (await this.#panes.isShown(engine, id)) await this.#panes.close(engine, id)
+  }
+
+  // The panes of the mounted mod's commands.
+  #commandPanes(): PaneId[] {
+    return (this.#mounted?.view().commands ?? []).flatMap((command) =>
+      command.pane === undefined ? [] : [command.pane.id],
+    )
   }
 
   // Mount the mod on the session `adapter` reaches. The reconciler keeps the panes it knows open,
   // so the ones the mod there doesn't show close.
   async #mountOn(engine: Engine, adapter: HarnessAdapter): Promise<void> {
-    this.#session = adapter.session.id
+    this.#session ??= adapter.session.id
+    this.#mountedOn = adapter.session.id
     this.#report = (failure) => {
       adapter.report(failure)
     }
@@ -300,8 +343,14 @@ export abstract class ModkitTargetRuntime<
     void this.#syncPanes(engine, false)
     await this.#registerCommands(engine, mounted)
     if (this.#stopped()) return
+    // Kept out of the mount, so that a query that hangs doesn't hold a later swap behind it.
+    this.#starting = this.#greet(engine, mounted)
+  }
+
+  // Start the session for `mounted`: the queries it reads at a session's start, then a redraw.
+  async #greet(engine: Engine, mounted: Mounted): Promise<void> {
     await mounted.event('session.start')
-    if (!this.#stopped()) await this.#view.redraw(engine)
+    if (!this.#stopped() && this.#mounted === mounted) await this.#view.redraw(engine)
   }
 
   async #registerCommands(engine: Engine, mounted: Mounted): Promise<void> {

@@ -328,7 +328,7 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     next: Next<'session.load'>,
   ): Promise<Result<'session.load'>> {
     const loaded = await next(e)
-    if (loaded.id !== undefined) void this.restart(engine)
+    if (loaded.id !== undefined) void this.restart(engine, loaded.id)
     return loaded
   }
 
@@ -438,10 +438,11 @@ export class ClaudeCodeRuntime extends ModkitTargetRuntime<ClaudeEngine, ClaudeC
     const harness = await engine.harness()
     return {
       ...harness,
-      // Claude Code skips a plugin's own `session.load` hook for a swap the plugin asks for.
+      // Claude Code skips a plugin's own `session.load` hook for a swap the plugin asks for. The
+      // mod on the session it left stops before the resume answers.
       resume: async (id) => {
         const resumed = await harness.resume(id)
-        if (resumed.isResumed) void this.restart(engine)
+        if (resumed.isResumed) void this.restart(engine, id)
         return resumed
       },
     }
