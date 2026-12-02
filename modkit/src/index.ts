@@ -35,6 +35,7 @@ export type {
   ButtonProps,
   Hex,
   ImgProps,
+  InputProps,
   LinkProps,
   MarkdownProps,
   Press,
@@ -42,4 +43,4 @@ export type {
   TextProps,
   Tone,
 } from './ui/index.ts'
-export { Button, Column, Img, Link, Markdown, Row, Text } from './ui/index.ts'
+export { Button, Column, Img, Input, Link, Markdown, Row, Text } from './ui/index.ts'

@@ -1,5 +1,6 @@
 export { Button, type ButtonNode, type ButtonProps, type Press } from './button.ts'
 export { Img, type Images, type ImgNode, type ImgProps, type Png } from './img.ts'
+export { Input, type InputNode, type InputProps } from './input.ts'
 export { Link, type LinkNode, type LinkProps } from './link.ts'
 export { Markdown, type MarkdownNode, type MarkdownProps } from './markdown.ts'
 export type { UiNode } from './node.ts'

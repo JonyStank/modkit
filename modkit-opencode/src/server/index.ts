@@ -50,6 +50,7 @@ const NO_VIEW: ViewJson = { statuses: [], panes: [], commands: [] }
 interface Handlers {
   view: (input: unknown) => Promise<ViewJson>
   press: (input: unknown) => Promise<object>
+  submit: (input: unknown) => Promise<object>
   run: (input: unknown) => Promise<object>
   close: (input: unknown) => Promise<object>
 }
@@ -66,6 +67,13 @@ const handlersOf = (sessions: Sessions): Handlers => ({
     if (req === undefined) return {}
     const live = await sessions.live(req.sessionID)
     live?.runtime.pressed(live.session, req.button)
+    return {}
+  },
+  submit: async (input) => {
+    const req = OpencodeContract.parseSubmit(input)
+    if (req === undefined) return {}
+    const live = await sessions.live(req.sessionID)
+    live?.runtime.submitted(live.session, { input: req.input, value: req.value })
     return {}
   },
   run: async (input) => {

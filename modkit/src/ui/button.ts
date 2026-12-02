@@ -42,7 +42,7 @@ export const Button: Component<ButtonProps> = primitive({
       ...(key !== undefined && { key }),
       hotkey: props.hotkey,
       children,
-      press: scope.action(props.onPress),
+      press: scope.action(props.onPress, 'press'),
     }
   },
   text: ({ node, textOf }) =>

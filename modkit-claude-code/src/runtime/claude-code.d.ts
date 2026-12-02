@@ -33,6 +33,8 @@ declare module 'claude-code' {
     readonly Box: Element
     readonly Text: Element
     readonly Button: Element
+    /** One-line text field, `{ key, label?, placeholder?, value?, onSubmit }`; Enter submits. */
+    readonly Input: Element
     /** Inline hyperlink, `{ href }`, drawn as its children's text; a `Text` may hold one. */
     readonly Link: Element
     readonly Markdown: Element
@@ -76,6 +78,8 @@ declare module 'claude-code' {
         focus?: boolean
       }): Promise<{ isPlaced: true } | { isPlaced: false; reason: string }>
       close(pane: { id: string }): Promise<void>
+      /** Move the ring of a site holding the keys, a pane by its id, onto an element it drew. */
+      focus(args: { requestId: string; key: string }): Promise<{ deny?: string }>
       panes(): Promise<
         readonly { id: string; title: string; isShown: boolean; isFocused: boolean }[]
       >
@@ -168,6 +172,24 @@ declare module 'claude-code' {
     'command.run': [CommandRunInput, CommandRunResult]
     'ui.close': [PaneCloseInput, unknown]
     'session.load': [SessionLoadInput, SessionLoadResult]
+    'ui.focus': [UiFocusInput, { deny?: string }]
+    'ui.key': [UiKeyInput, Record<string, never>]
+  }
+
+  /** A pane's or the band's focus ring about to move onto `element`, or off this plugin's. */
+  export interface UiFocusInput {
+    component: 'Pane' | 'AbovePrompt'
+    requestId: string
+    /** The `key` of the element taking the ring; absent for one of Claude Code's own stops. */
+    element?: string
+  }
+
+  /** A key the person pressed in the site of `requestId`, a pane's id, before anything handles it. */
+  export interface UiKeyInput {
+    /** A special key's name, `escape` among them, or the character typed. */
+    key: string
+    component: 'Pane' | 'AbovePrompt' | 'Prompt'
+    requestId: string
   }
 
   /** The session `session.load` binds: a saved one of this project by `id`, or a new one. */

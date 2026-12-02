@@ -13,7 +13,7 @@ import {
 } from 'solid-js'
 
 import type { ViewJson } from '../contract.ts'
-import { EMPTY_VIEW, OpenTuiView, type Paint, type Span, type Spec } from './draw.js'
+import { EMPTY_VIEW, OpenTuiView, type Control, type Paint, type Span, type Spec } from './draw.js'
 import { CONTRACT, PLUGIN } from './mod.js'
 
 const PANEL = `${PLUGIN}.pane`
@@ -160,6 +160,25 @@ function drawn({
 
 const newest = (shared: Shared) => shared.view().panes.at(-1)
 
+// Take what `input` holds in opencode's prompt dialog, titled with its label less a trailing colon,
+// and submit it unless the dialog is dismissed.
+async function typed({
+  shared,
+  sessionID,
+  input,
+}: {
+  shared: Shared
+  sessionID: string
+  input: Extract<Control, { kind: 'Input' }>
+}): Promise<void> {
+  const value = await shared.ctx.ui.dialog.prompt({
+    title: (input.label ?? input.placeholder ?? '').replace(/\s*:?\s*$/u, '').trim(),
+    ...(input.placeholder !== undefined && { placeholder: input.placeholder }),
+    value: input.value,
+  })
+  if (value !== undefined) await clientOf(shared.ctx).submit({ sessionID, input: input.id, value })
+}
+
 function usePaneKeys(shared: Shared): void {
   const plugin = usePlugin()
   const mod = () => clientOf(shared.ctx)
@@ -176,11 +195,12 @@ function usePaneKeys(shared: Shared): void {
             void mod().close({ sessionID: id, pane: pane.id })
           },
         },
-        ...[...OpenTuiView.hotkeys(pane.body)].map(([hotkey, button]) => ({
+        ...[...OpenTuiView.hotkeys(pane.body)].map(([hotkey, control]) => ({
           id: `${PLUGIN}.pane.press.${hotkey}`,
           bind: hotkey,
           run: () => {
-            void mod().press({ sessionID: id, button })
+            if (control.kind === 'Button') void mod().press({ sessionID: id, button: control.id })
+            else void typed({ shared, sessionID: id, input: control })
           },
         })),
       ],

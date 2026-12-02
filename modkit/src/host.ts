@@ -19,6 +19,7 @@ export type {
   ButtonNode,
   Images,
   ImgNode,
+  InputNode,
   LinkNode,
   MarkdownNode,
   Png,

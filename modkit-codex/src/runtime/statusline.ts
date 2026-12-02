@@ -1,4 +1,4 @@
-import { UiTree, type TextNode, type Tone, type UiNode } from '@atuin/modkit-target/host'
+import { textOf, UiTree, type TextNode, type Tone, type UiNode } from '@atuin/modkit-target/host'
 
 type LineColor = 'red' | 'green' | 'yellow' | 'status-metadata' | `#${string}`
 
@@ -89,7 +89,8 @@ export class CodexStatusLine {
     return UiTree.visit<LineElement | undefined>(node, {
       string: (text) => preserveSpaces(text),
       text: (textNode) => this.#renderText(textNode),
-      // Nothing in Codex's status line can be pressed or opened, so buttons and links draw as text.
+      // Nothing in Codex's status line can be pressed, opened or typed into, so buttons, links and
+      // fields draw as text.
       link: (link) => ({ type: 'text', children: this.#renderNodes(link.children) }),
       stack: (stack) => ({
         type: 'row',
@@ -97,6 +98,7 @@ export class CodexStatusLine {
         children: this.#renderNodes(stack.children),
       }),
       button: (button) => ({ type: 'text', children: this.#renderNodes(button.children) }),
+      input: (input) => preserveSpaces(textOf([input])),
       img: (img) => preserveSpaces(img.fallback),
       markdown: (md) => preserveSpaces(md.text),
     })

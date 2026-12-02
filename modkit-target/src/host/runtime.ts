@@ -17,6 +17,7 @@ import {
   type ButtonNode,
   type HarnessAdapter,
   type Images,
+  type InputNode,
   type Mounted,
   type UiNode,
 } from '@atuin/modkit/host'
@@ -52,6 +53,12 @@ export interface Repeat {
 export interface ButtonPress {
   button: ButtonNode
   surface: Surface
+}
+
+/** A field of the mod's, submitted with `value`. */
+export interface InputSubmit {
+  input: InputNode
+  value: string
 }
 
 /** A shell or tool call intercepted before execution. */
@@ -258,6 +265,11 @@ export abstract class ModkitTargetRuntime<
    */
   protected async press(engine: Engine, { button, surface }: ButtonPress): Promise<void> {
     return this.#answering(engine, async () => button.press({ surface })).shown
+  }
+
+  /** Answer the person submitting one of the mod's fields, as {@link press} answers a button. */
+  protected async submit(engine: Engine, { input, value }: InputSubmit): Promise<void> {
+    return this.#answering(engine, async () => input.submit(value)).shown
   }
 
   /** The person closed pane `id`: keep it closed while the mod shows it, and tell the mod. */

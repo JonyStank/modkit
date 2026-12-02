@@ -73,6 +73,13 @@ export class PiThemePaint {
           ? `${theme.fg('accent', theme.bold(hotkey))} ${name}`
           : name
       },
+      input: ({ label, hotkey, text, isEmpty, isPicked }) => {
+        const name = theme.fg('accent', isPicked ? theme.bold(`${PICK_MARK} ${label}`) : label)
+        const field = `${name}${theme.fg(isEmpty ? 'dim' : 'text', text)}`
+        return hasKeys && hotkey !== undefined
+          ? `${theme.fg('accent', theme.bold(hotkey))} ${field}`
+          : field
+      },
       markdown: ({ text, width }) => new Markdown(text, 0, 0, getMarkdownTheme()).render(width),
       image: (image) => (drawsImages ? pictureLines(image) : undefined),
     }
