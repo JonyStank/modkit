@@ -95,7 +95,7 @@ export abstract class ModkitTargetRuntime<
   // The queries the first mount starts the session with, which `start` waits for too.
   #starting: Promise<void> = Promise.resolve()
   // The panes of commands that a stopped mount toggled, for the next mount to close the ones it
-  // doesn't define.
+  // neither toggles nor shows.
   #left: PaneId[] = []
   #isDisposed = false
   #report: HarnessAdapter['report'] = REPORT_NOTHING
@@ -295,8 +295,7 @@ export abstract class ModkitTargetRuntime<
     const adapter = await this.adapter(engine)
     if (this.#stopped()) return
     await this.#mountOn(engine, adapter)
-    const defined = new Set(this.#commandPanes().map((id) => id.toString()))
-    const left = this.#left.filter((id) => !defined.has(id.toString()))
+    const left = this.#left.filter((id) => this.paneBody(id) === undefined)
     this.#left = []
     await Promise.all(left.map(async (id) => this.#closeShown(engine, id)))
   }
