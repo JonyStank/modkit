@@ -6,6 +6,7 @@ import type { SettingsSchema } from '@atuin/modkit-target-node/runtime/settings'
 import { FileStore, type Tags } from '@atuin/modkit-target-node/runtime/store'
 import {
   FailureReporter,
+  type Failure,
   type HarnessAdapter,
   type Images,
   type Mod,
@@ -108,7 +109,25 @@ export class LiveSession implements Disposable {
       tags: stateTags,
       report,
     })
-    const harness = NodeHarness.builder({
+    return { harness: LiveSession.#harnessOn({ state, servers, store, report, signal }), store }
+  }
+
+  // Codex reads a session's notes and context at its next hook, so they queue on `state`.
+  static #harnessOn({
+    state,
+    servers,
+    store,
+    report,
+    signal,
+  }: {
+    state: SessionState
+    servers: Servers
+    store: FileStore
+    report: (failure: Failure) => void
+    signal: AbortSignal
+  }): HarnessAdapter {
+    return NodeHarness.builder({
+      name: 'codex',
       sessionId: state.id,
       cwd: () => state.cwd,
       servers,
@@ -126,7 +145,6 @@ export class LiveSession implements Disposable {
       })
       .withModelRefusal(NO_MODEL)
       .build()
-    return { harness, store }
   }
 
   get runtime(): CodexRuntime | undefined {

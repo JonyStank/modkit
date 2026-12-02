@@ -146,6 +146,7 @@ function buildPiHarness({
   signal: AbortSignal
 }): HarnessAdapter {
   return NodeHarness.builder({
+    name: 'pi',
     sessionId: ctx.sessionManager.getSessionId(),
     cwd: ctx.cwd,
     servers,

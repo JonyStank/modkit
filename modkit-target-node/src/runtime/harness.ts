@@ -15,6 +15,8 @@ import type { Servers } from './servers.ts'
 
 /** Base dependencies required to construct a Node/Bun {@link HarnessAdapter}. */
 export interface NodeHarnessInit {
+  /** The target's name, as `Harness.name` gives it. */
+  readonly name: string
   readonly sessionId: string
   readonly cwd: string | (() => string)
   readonly servers: Servers
@@ -83,18 +85,21 @@ export class NodeHarnessBuilder {
 
   /** Build the configured {@link HarnessAdapter}. */
   build(): HarnessAdapter {
-    const { sessionId, cwd, servers, store, report, signal } = this.#init
+    const { name, sessionId, cwd, servers, store, report, signal } = this.#init
     const resolveCwd = typeof cwd === 'function' ? cwd : (): string => cwd
     const runner = new ProcessRunner({ cwd: resolveCwd, ...(signal !== undefined && { signal }) })
     return {
+      name,
       session: { id: sessionId },
       cwd: async () => resolveCwd(),
       root: async () => runner.projectRoot(),
-      env: async (name) => process.env[name],
+      env: async (variable) => process.env[variable],
       run: async (argv, options) => runner.run(argv, options),
       mcp: async (call) => servers.call(call),
       complete: this.#complete,
       copy: this.#copy,
+      // No Node target can swap the conversation from where a mod runs: pi only from a command.
+      resume: async () => ({ isResumed: false, reason: `a mod can't resume a session in ${name}` }),
       notify: this.#notify,
       inject: this.#inject,
       now: () => Date.now(),

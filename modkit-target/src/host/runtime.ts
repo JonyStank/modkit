@@ -86,6 +86,8 @@ export abstract class ModkitTargetRuntime<
   #commands: CommandHost<Engine> = NOP_COMMAND_HOST
   #view: ViewHost<Engine> = NOP_VIEW_HOST
   #mounted: Mounted | undefined = undefined
+  // The harness session the mod is mounted on.
+  #session: string | undefined = undefined
   #opening: Promise<void> | undefined = undefined
   #isDisposed = false
   #report: HarnessAdapter['report'] = REPORT_NOTHING
@@ -144,6 +146,19 @@ export abstract class ModkitTargetRuntime<
    */
   protected async start(engine: Engine): Promise<void> {
     this.#opening ??= this.#mount(engine)
+    return this.#opening
+  }
+
+  /**
+   * The harness swapped the conversation for another of its sessions: mount the mod afresh on it,
+   * once the mount under way settles. A swap that keeps the session, as a rewind does, changes
+   * nothing. The panes on screen stay, and close where the mod there doesn't show them.
+   */
+  protected async restart(engine: Engine): Promise<void> {
+    const opening = this.#opening
+    if (opening === undefined) return
+    // The hook that started a failed mount reports it; the new session mounts regardless.
+    this.#opening = opening.catch(() => undefined).then(async () => this.#remount(engine))
     return this.#opening
   }
 
@@ -247,12 +262,34 @@ export abstract class ModkitTargetRuntime<
   async #mount(engine: Engine): Promise<void> {
     if (this.#stopped()) return
     this.#bindHosts()
+    this.#reconciler.reset()
     const adapter = await this.adapter(engine)
     if (this.#stopped()) return
+    this.repeat(engine, {
+      everyMs: TICK.total('millisecond'),
+      tick: () => {
+        if (!this.#stopped()) void this.#mounted?.tick()
+      },
+    })
+    await this.#mountOn(engine, adapter)
+  }
+
+  async #remount(engine: Engine): Promise<void> {
+    if (this.#stopped()) return
+    const adapter = await this.adapter(engine)
+    if (this.#stopped() || adapter.session.id === this.#session) return
+    this.#mounted?.[Symbol.dispose]()
+    this.#mounted = undefined
+    await this.#mountOn(engine, adapter)
+  }
+
+  // Mount the mod on the session `adapter` reaches. The reconciler keeps the panes it knows open,
+  // so the ones the mod there doesn't show close.
+  async #mountOn(engine: Engine, adapter: HarnessAdapter): Promise<void> {
+    this.#session = adapter.session.id
     this.#report = (failure) => {
       adapter.report(failure)
     }
-    this.#reconciler.reset()
     const mounted = mount({ mod: this.#mod, options: this.#options, adapter, images: this.#images })
     this.#mounted = mounted
     mounted.subscribe(() => {
@@ -263,12 +300,6 @@ export abstract class ModkitTargetRuntime<
     void this.#syncPanes(engine, false)
     await this.#registerCommands(engine, mounted)
     if (this.#stopped()) return
-    this.repeat(engine, {
-      everyMs: TICK.total('millisecond'),
-      tick: () => {
-        if (!this.#stopped()) void mounted.tick()
-      },
-    })
     await mounted.event('session.start')
     if (!this.#stopped()) await this.#view.redraw(engine)
   }

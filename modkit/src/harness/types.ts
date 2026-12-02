@@ -158,11 +158,19 @@ export type Copied =
   | { isCopied: true }
   | { isCopied: false; reason: 'no-surface' | 'no-clipboard' | 'unanswered' | 'refused' }
 
+/**
+ * Outcome of {@link Harness.resume}. When `isResumed` is `false`, the conversation on screen stayed as
+ * it was, and `reason` says why.
+ */
+export type Resumed = { isResumed: true } | { isResumed: false; reason: string }
+
 /** Client UI surface displaying the harness session. */
 export type Surface = 'terminal' | 'desktop' | 'vscode' | 'mobile'
 
 /** Harness capabilities exposed to mod components and handlers via `useHarness()`. */
 export interface Harness {
+  /** The harness the mod runs in, by its target's name: `claude-code`, `codex`, `pi` or `opencode`. */
+  readonly name: string
   readonly session: { readonly id: string }
   /** Return the session's current working directory (updates if the session changes directory). */
   cwd: () => Promise<string>
@@ -188,6 +196,14 @@ export interface Harness {
    * surface otherwise.
    */
   copy: (text: string, options?: { surface?: Surface }) => Promise<Copied>
+  /**
+   * Swap the conversation on screen for the harness's saved session `id`, as its own resume does.
+   * The one on screen stays saved.
+   *
+   * The mod then starts over on the session it resumed, so what a handler does after a resume that
+   * went through is dropped.
+   */
+  resume: (id: string) => Promise<Resumed>
   /** Display a short notification to the user. */
   notify: (text: string) => Delivery
   /** Append `text` to the conversation context read by the model without starting a new turn. */
