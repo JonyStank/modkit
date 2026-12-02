@@ -198,7 +198,7 @@ function followedBy(engine: ClaudeEngine, ran: ToolCallResult, followup: Followu
  * Open `pane` in front of the plugin's others, with the keyboard.
  *
  * Claude Code hands a pane the keyboard only from the prompt, so a pane of the plugin's holding it
- * is closed first, and opened again behind.
+ * is closed first, and opened again behind, whether or not `pane` opens.
  */
 async function openInFront(
   engine: ClaudeEngine,
@@ -207,9 +207,11 @@ async function openInFront(
   const panes = await engine.panes()
   const holding = panes.filter((pane) => pane.isFocused && !id.equals(pane.id))
   await Promise.all(holding.map(async (pane) => engine.close({ id: pane.id })))
-  const opened = await engine.open({ id: id.toString(), title, focus: true })
-  await Promise.all(holding.map(async (pane) => engine.open({ id: pane.id, title: pane.title })))
-  return opened
+  try {
+    return await engine.open({ id: id.toString(), title, focus: true })
+  } finally {
+    await Promise.all(holding.map(async (pane) => engine.open({ id: pane.id, title: pane.title })))
+  }
 }
 
 const ENVELOPE = new Set(['tool', 'tool_use_id', 'consent', 'agentId', 'requestMeta'])
