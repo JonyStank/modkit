@@ -71,7 +71,9 @@ declare module 'claude-code' {
         focus?: boolean
       }): Promise<{ isPlaced: true } | { isPlaced: false; reason: string }>
       close(pane: { id: string }): Promise<void>
-      panes(): Promise<readonly { id: string; isShown: boolean }[]>
+      panes(): Promise<
+        readonly { id: string; title: string; isShown: boolean; isFocused: boolean }[]
+      >
       copy(args: { text: string; surface?: string }): Promise<UiCopyResult>
     }
   }

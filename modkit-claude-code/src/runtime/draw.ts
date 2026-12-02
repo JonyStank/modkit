@@ -70,12 +70,21 @@ const boxProps = (node: StackNode): Readonly<Record<string, unknown>> => ({
 /**
  * Drawing modkit {@link UiNode} trees with the elements one Claude Code surface resolves, and
  * pressing their buttons through `press`, which runs on that surface's `$`.
+ *
+ * Claude Code holds a press until the promise `press` returns settles, and what the mod opens
+ * meanwhile is the person's.
  */
 export class Drawing {
   readonly #elements: Elements
-  readonly #press: (button: ButtonNode) => void
+  readonly #press: (button: ButtonNode) => Promise<void>
 
-  constructor({ elements, press }: { elements: Elements; press: (button: ButtonNode) => void }) {
+  constructor({
+    elements,
+    press,
+  }: {
+    elements: Elements
+    press: (button: ButtonNode) => Promise<void>
+  }) {
     this.#elements = elements
     this.#press = press
   }
@@ -153,9 +162,7 @@ export class Drawing {
       label: textOf(node.children),
       plain: true,
       ...(node.hotkey !== undefined && { hotkey: node.hotkey }),
-      onPress: () => {
-        this.#press(node)
-      },
+      onPress: async () => this.#press(node),
     })
   }
 }

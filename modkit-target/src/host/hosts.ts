@@ -8,7 +8,7 @@ export type Awaitable<T> = T | Promise<T>
 export interface PaneOpening {
   id: PaneId
   title: string
-  /** Whether the pane takes the keyboard: true when an interaction of the person's opened it. */
+  /** Whether the pane comes to the front with the keyboard: true when an interaction of the person's opened it. */
   focus: boolean
 }
 

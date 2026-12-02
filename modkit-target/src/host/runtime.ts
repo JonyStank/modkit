@@ -215,14 +215,21 @@ export abstract class ModkitTargetRuntime<
     const command = mounted?.view().commands.find((one) => one.name === name)
     if (mounted === undefined || command === undefined) return undefined
     if (command.pane === undefined) {
-      return (await this.#answering(engine, async () => mounted.ran(name))) ?? ''
+      const { done, shown } = this.#answering(engine, async () => mounted.ran(name))
+      const [reply] = await Promise.all([done, shown])
+      return reply ?? ''
     }
     return this.#toggled(engine, { id: command.pane.id, title: command.pane.title })
   }
 
-  /** Answer the person pressing one of the mod's buttons, on the engine of the hook that drew it. */
-  protected press(engine: Engine, { button, surface }: ButtonPress): void {
-    void this.#answering(engine, async () => button.press({ surface }))
+  /**
+   * Answer the person pressing one of the mod's buttons, on the engine of the hook that drew it.
+   *
+   * Settles once the panes that its handler shows before its first await are open, not when the
+   * handler ends, so a harness that holds the press until then opens them as the person's.
+   */
+  protected async press(engine: Engine, { button, surface }: ButtonPress): Promise<void> {
+    return this.#answering(engine, async () => button.press({ surface })).shown
   }
 
   /** The person closed pane `id`: keep it closed while the mod shows it, and tell the mod. */
@@ -251,9 +258,9 @@ export abstract class ModkitTargetRuntime<
     mounted.subscribe(() => {
       if (this.#stopped()) return
       void this.#view.redraw(engine)
-      if (!this.#isAnswering) this.#syncPanes(engine, false)
+      if (!this.#isAnswering) void this.#syncPanes(engine, false)
     })
-    this.#syncPanes(engine, false)
+    void this.#syncPanes(engine, false)
     await this.#registerCommands(engine, mounted)
     if (this.#stopped()) return
     this.repeat(engine, {
@@ -290,13 +297,16 @@ export abstract class ModkitTargetRuntime<
   }
 
   // Answer an interaction of the person's with `start`, the handler it runs: the panes its
-  // synchronous part shows open on `engine`, the interaction's, and take the keyboard.
-  async #answering<T>(engine: Engine, start: () => Promise<T>): Promise<T> {
+  // synchronous part shows open on `engine`, the interaction's, and take the keyboard. `done`
+  // settles with the handler, `shown` once those panes are open.
+  #answering<T>(
+    engine: Engine,
+    start: () => Promise<T>,
+  ): { done: Promise<T>; shown: Promise<void> } {
     this.#isAnswering = true
     const done = Promise.try(start)
     this.#isAnswering = false
-    this.#syncPanes(engine, true)
-    return done
+    return { done, shown: this.#syncPanes(engine, true) }
   }
 
   async #toggled(engine: Engine, { id, title }: { id: PaneId; title: string }): Promise<string> {
@@ -308,20 +318,21 @@ export abstract class ModkitTargetRuntime<
     return opened.isPlaced ? `${title} opened.` : `${title} waits: ${opened.reason}`
   }
 
-  #syncPanes(engine: Engine, isAnswer: boolean): void {
+  // Reconciles before its first await, so the first change goes out in the caller's turn.
+  async #syncPanes(engine: Engine, isAnswer: boolean): Promise<void> {
     const mounted = this.#mounted
     if (mounted === undefined || this.#isDisposed) return
     const changes = this.#reconciler.reconcile(mounted.view().panes)
-    const fail = (error: unknown): void => {
-      this.#report({ phase: 'render', error })
-    }
     for (const change of changes) {
       const id = PaneId.parse(change.id)
       const apply = (): Awaitable<unknown> =>
         change.kind === 'close'
           ? this.#panes.close(engine, id)
           : this.#panes.open(engine, { id, title: change.title, focus: isAnswer })
-      Promise.try(apply).catch(fail)
+      // oxlint-disable-next-line no-await-in-loop -- a host that moves panes around (Claude Code bringing one to the front) must see each change before the next
+      await Promise.try(apply).catch((error: unknown) => {
+        this.#report({ phase: 'render', error })
+      })
     }
   }
 }

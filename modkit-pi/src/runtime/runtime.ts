@@ -63,7 +63,7 @@ export class PiRuntime extends NodeTargetRuntime<ExtensionContext, PiCapabilitie
     this.#overlays = this.own(
       new Overlays({
         press: ({ ctx, button }) => {
-          this.press(ctx, { button, surface: 'terminal' })
+          void this.press(ctx, { button, surface: 'terminal' })
         },
         dismiss: (id) => {
           void this.dismiss(id)
