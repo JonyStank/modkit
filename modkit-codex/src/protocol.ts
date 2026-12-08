@@ -52,7 +52,6 @@ export const CODEX_TOOLS: HarnessTools = new HarnessTools({
 
 // Long enough for the user to read and answer an elicitation prompt before Codex aborts the hook.
 const ASKING_TIMEOUT_S = 600
-const ASKING_TIMEOUT = Temporal.Duration.from({ seconds: ASKING_TIMEOUT_S })
 
 export type HookEventName =
   | 'SessionStart'
@@ -95,7 +94,8 @@ const TOOL = {
 interface HookSpec {
   readonly fields: Readonly<Record<string, unknown>>
   readonly carriesContext: boolean
-  readonly timeout?: Temporal.Duration
+  /** Optional timeout for the hook, in seconds. */
+  readonly timeout?: number
 }
 
 const HOOKS = {
@@ -104,7 +104,7 @@ const HOOKS = {
   PreToolUse: {
     fields: { ...TOOL, permission_mode: v.optional(v.unknown()) },
     carriesContext: true,
-    timeout: ASKING_TIMEOUT,
+    timeout: ASKING_TIMEOUT_S,
   },
   PostToolUse: {
     fields: {
@@ -156,7 +156,7 @@ export class CodexHookEvent {
   }
 
   /** Optional timeout configured for Codex hook `event`. */
-  static timeoutFor(event: HookEventName): Temporal.Duration | undefined {
+  static timeoutFor(event: HookEventName): number | undefined {
     const spec: HookSpec = HOOKS[event]
     return spec.timeout
   }

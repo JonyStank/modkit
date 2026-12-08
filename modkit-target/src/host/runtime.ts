@@ -34,8 +34,8 @@ import {
   type ViewHost,
 } from './hosts.ts'
 
-// How often a session refreshes the mod's resources.
-const TICK = Temporal.Duration.from({ seconds: 1 })
+// How often a session refreshes the mod's resources, in milliseconds.
+const TICK_MS = 1000
 
 // Until a session starts, a failure has nowhere to be reported.
 const REPORT_NOTHING: HarnessAdapter['report'] = () => undefined
@@ -291,7 +291,7 @@ export abstract class ModkitTargetRuntime<
     const adapter = await this.adapter(engine)
     if (this.#stopped()) return
     this.repeat(engine, {
-      everyMs: TICK.total('millisecond'),
+      everyMs: TICK_MS,
       tick: () => {
         if (!this.#stopped()) void this.#mounted?.tick()
       },

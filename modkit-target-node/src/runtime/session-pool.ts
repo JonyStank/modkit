@@ -7,7 +7,14 @@ export class SessionPool<Entry extends Disposable> implements Disposable {
   }
 
   getOrCreate(id: string, create: () => Entry): Entry {
-    return this.#entries.getOrInsertComputed(id, create)
+    // Map.prototype.getOrInsertComputed only exists from Node 26, and the emitted
+    // bundle runs on whatever Node the host harness resolves.
+    let entry: Entry | undefined = this.#entries.get(id)
+    if (entry === undefined) {
+      entry = create()
+      this.#entries.set(id, entry)
+    }
+    return entry
   }
 
   values(): Entry[] {

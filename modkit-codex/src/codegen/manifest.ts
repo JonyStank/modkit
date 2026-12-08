@@ -64,7 +64,7 @@ function buildHook({ server, event }: { server: string; event: HookEventName }):
     server,
     tool: HOOK_TOOL,
     input: CodexHookEvent.inputTemplateFor(event),
-    ...(timeout !== undefined && { timeout: timeout.total('second') }),
+    ...(timeout !== undefined && { timeout }),
   }
 }
 

@@ -12,8 +12,10 @@ interface Call {
   params?: unknown
 }
 
+const MS_PER_SECOND = 1000
+
 interface Timeout {
-  duration: Temporal.Duration
+  durationMs: number
   what: string
 }
 
@@ -71,7 +73,7 @@ function abortReason({
   timeout: Timeout | undefined
 }): Error {
   if (timed?.aborted === true && timeout !== undefined) {
-    return new Error(`${timeout.what} took longer than ${timeout.duration.total('second')}s`)
+    return new Error(`${timeout.what} took longer than ${timeout.durationMs / MS_PER_SECOND}s`)
   }
   const reason: unknown = signal?.reason
   return Error.isError(reason) ? reason : new Error('the request was aborted')
@@ -84,8 +86,7 @@ function combineAbort({
   signal: AbortSignal | undefined
   timeout: Timeout | undefined
 }): { combined: AbortSignal | undefined; reason: () => Error } {
-  const timed =
-    timeout === undefined ? undefined : AbortSignal.timeout(timeout.duration.total('millisecond'))
+  const timed = timeout === undefined ? undefined : AbortSignal.timeout(timeout.durationMs)
   const combined =
     signal !== undefined && timed !== undefined
       ? AbortSignal.any([signal, timed])

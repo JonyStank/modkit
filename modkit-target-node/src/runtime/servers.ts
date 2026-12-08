@@ -14,10 +14,8 @@ import {
 import { RpcPeer, type Peer } from './rpc.ts'
 
 const PROTOCOL_VERSION = '2025-06-18'
-const START_TIMEOUT_S = 30
-const CALL_TIMEOUT_S = 120
-const START_TIMEOUT = Temporal.Duration.from({ seconds: START_TIMEOUT_S })
-const CALL_TIMEOUT = Temporal.Duration.from({ seconds: CALL_TIMEOUT_S })
+const START_TIMEOUT_MS = 30_000
+const CALL_TIMEOUT_MS = 120_000
 
 /** Valibot schema for an optional list of strings, falling back to `[]`. */
 export const StringListSchema: v.GenericSchema<unknown, string[]> = v.fallback(
@@ -100,7 +98,7 @@ async function connect({
       capabilities: {},
       clientInfo: { name: 'modkit', version: '0' },
     },
-    timeout: { duration: START_TIMEOUT, what: `starting ${name}` },
+    timeout: { durationMs: START_TIMEOUT_MS, what: `starting ${name}` },
     signal,
   })
   try {
@@ -147,7 +145,7 @@ export class Servers implements Disposable {
       const result = await peer.request({
         method: 'tools/call',
         params: { name: tool, arguments: input ?? {} },
-        timeout: { duration: CALL_TIMEOUT, what: `${server}'s ${tool}` },
+        timeout: { durationMs: CALL_TIMEOUT_MS, what: `${server}'s ${tool}` },
         signal: this.#abort.signal,
       })
       return McpResponse.parse(result).toResult()
